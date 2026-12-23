@@ -1,67 +1,44 @@
 /**
  * Adapter GitLab.com / self-hosted : événements du titulaire du jeton
- * (issues, MR, pushes, commentaires), plus les projets touchés.
+ * (issues, MR, pushes, commentaires), et les projets touchés.
  */
+import { lireJson } from '../http.mjs';
+import { compteur } from '../periodes.mjs';
+
+const decaler = (date, pas) => {
+  const d = new Date(`${date}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + pas);
+  return d.toISOString().slice(0, 10);
+};
 
 /**
- * @param {string} base
- * @param {string} token
- * @param {string} path
- * @param {Record<string, string>} [query]
+ * @param {{ token: string, baseUrl?: string }} source
+ * @param {import('../periodes.mjs').Periode[]} periodes
  */
-async function gitlabGet(base, token, path, query = {}) {
-  const url = new URL(`${base.replace(/\/$/, '')}/api/v4${path}`);
-  for (const [k, v] of Object.entries(query)) url.searchParams.set(k, v);
-  const res = await fetch(url, {
-    headers: {
-      'PRIVATE-TOKEN': token,
-      Accept: 'application/json',
-      'User-Agent': 'mister-contrib-releve',
-    },
-  });
-  if (!res.ok) throw new Error(`gitlab HTTP ${res.status} ${path}`);
-  const data = await res.json();
-  return { data };
-}
+export async function collecterGitlab(source, periodes) {
+  const base = (source.baseUrl ?? 'https://gitlab.com').replace(/\/$/, '');
+  const compte = compteur(periodes);
 
-/**
- * @param {{ token: string, baseUrl?: string, annee: number }} source
- */
-export async function collecterGitlab(source) {
-  const base = source.baseUrl ?? 'https://gitlab.com';
-  const after = `${source.annee - 1}-12-31`;
-  const before = `${source.annee + 1}-01-01`;
-
-  /** @type {Map<string, number>} */
-  const byDate = new Map();
-  /** @type {Set<number|string>} */
-  const projetsTouches = new Set();
-  let page = 1;
-  for (;;) {
-    const { data } = await gitlabGet(base, source.token, '/events', {
-      after,
-      before,
-      per_page: '100',
-      page: String(page),
+  for (let page = 1; page <= 500; page += 1) {
+    const url = new URL(`${base}/api/v4/events`);
+    // `after` et `before` sont exclus de la réponse : un jour de marge.
+    url.searchParams.set('after', decaler(compte.du, -1));
+    url.searchParams.set('before', decaler(compte.au, 1));
+    url.searchParams.set('per_page', '100');
+    url.searchParams.set('page', String(page));
+    const evenements = await lireJson(url, {
+      headers: {
+        'PRIVATE-TOKEN': source.token,
+        Accept: 'application/json',
+        'User-Agent': 'mister-contrib-releve',
+      },
     });
-    if (!Array.isArray(data) || data.length === 0) break;
-    for (const ev of data) {
-      const created = ev.created_at ?? ev.createdAt;
-      if (!created) continue;
-      const date = String(created).slice(0, 10);
-      if (!date.startsWith(String(source.annee))) continue;
-      byDate.set(date, (byDate.get(date) ?? 0) + 1);
-      const pid = ev.project_id ?? ev.project?.id;
-      if (pid != null) projetsTouches.add(pid);
+    if (!Array.isArray(evenements)) break;
+    for (const ev of evenements) {
+      compte.ajouter(ev.created_at);
+      compte.toucher(ev.created_at, ev.project_id ?? ev.project?.id);
     }
-    if (data.length < 100) break;
-    page += 1;
-    if (page > 50) break;
+    if (evenements.length < 100) break;
   }
-
-  const jours = [...byDate.entries()]
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([date, count]) => ({ date, count }));
-
-  return { depots: projetsTouches.size, jours };
+  return compte.resultat();
 }

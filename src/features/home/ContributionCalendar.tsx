@@ -1,92 +1,60 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Card } from '@astryxdesign/core/Card';
-import {
-  SegmentedControl,
-  SegmentedControlItem,
-} from '@astryxdesign/core/SegmentedControl';
 import { Stack } from '@astryxdesign/core/Stack';
 import { Text } from '@astryxdesign/core/Text';
 import { useI18n } from '../../i18n/index.ts';
-import {
-  dernierJourActif,
-  grilleAnnee,
-  grilleRecente,
-  type Cellule,
-} from './calendar.ts';
-import type { Jour } from './types.ts';
-
-type Vue = 'recente' | 'annee';
+import { grille, nomSeul, type Cellule } from './calendar.ts';
+import type { Periode } from './periodes.ts';
 
 type Props = {
-  annee: number;
-  jours: Jour[];
-  partiel?: boolean;
+  periode: Periode;
+  /** Le nom de la période, pour les lecteurs d'écran. */
+  libelle: string;
 };
 
-const JOURS_LIBELLES = ['', 'Lun', '', 'Mer', '', 'Ven', ''] as const;
-
-function usePrefereMobile() {
-  const [mobile, setMobile] = useState(() =>
-    typeof window !== 'undefined'
-      ? window.matchMedia('(max-width: 39.99rem)').matches
-      : false
-  );
-  useEffect(() => {
-    const mq = window.matchMedia('(max-width: 39.99rem)');
-    const sync = () => setMobile(mq.matches);
-    sync();
-    mq.addEventListener('change', sync);
-    return () => mq.removeEventListener('change', sync);
-  }, []);
-  return mobile;
-}
+const midi = (date: string) => new Date(`${date}T12:00:00Z`);
 
 /**
- * Calendrier type contribution graph.
- * Mobile : 13 semaines par défaut (cellules lisibles), bascule vers l’année.
- * Détail du jour ancré sous la grille ; cases grisées après la coupure partielle.
+ * Calendrier type contribution graph, sur la période choisie.
+ *
+ * Il s'ouvre sur les jours les plus récents : au téléphone, une année ne tient
+ * pas en largeur, la grille défile et les noms des jours restent en place.
  */
-export function ContributionCalendar({ annee, jours, partiel }: Props) {
-  const { t, fmt } = useI18n();
-  const mobile = usePrefereMobile();
-  const [vue, setVue] = useState<Vue>('recente');
-  const vueEffective: Vue = mobile ? vue : 'annee';
-
-  const { semaines, mois } = useMemo(
-    () =>
-      vueEffective === 'recente'
-        ? grilleRecente(annee, jours, 13)
-        : grilleAnnee(annee, jours),
-    [annee, jours, vueEffective]
+export function ContributionCalendar({ periode, libelle }: Props) {
+  const { t, m, fmt, locale } = useI18n();
+  const { semaines, mois } = useMemo(() => grille(periode), [periode]);
+  const nomsDeMois = new Map(
+    mois.map(({ col, date }) => [
+      col,
+      nomSeul(date, locale, { month: 'short' }),
+    ])
   );
 
-  const coupure = useMemo(
-    () => (partiel ? dernierJourActif(jours) : null),
-    [partiel, jours]
+  // Tant qu'aucun jour n'est choisi, le dernier jour actif.
+  const [choisie, setChoisie] = useState<Cellule | null>(null);
+  const dernierActif = useMemo(
+    () => semaines.flat().findLast(c => c && c.count > 0) ?? null,
+    [semaines]
   );
-
-  const [selection, setSelection] = useState<Cellule | null>(null);
+  const selection = choisie ?? dernierActif;
   const scrollRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
-    el.scrollLeft = el.scrollWidth;
-  }, [semaines.length, vueEffective]);
-
-  useEffect(() => {
-    // Premier jour actif récent comme détail initial, sinon dernière cellule.
-    const plates = semaines.flat().filter((c): c is Cellule => c !== null);
-    const actif = [...plates].reverse().find(c => c.count > 0) ?? null;
-    setSelection(actif);
+    // Sur l'année en cours, le dernier jour mesuré, pas le 31 décembre.
+    const mesurees = semaines.filter(s => s.some(c => c && !c.aVenir)).length;
+    el.scrollLeft =
+      (el.scrollWidth * mesurees) / semaines.length - el.clientWidth;
   }, [semaines]);
 
-  const detail = selection
-    ? t('home.dayDetail', {
-        count: fmt.number(selection.count),
-        date: fmt.date(new Date(`${selection.date}T12:00:00Z`)),
-      })
-    : t('home.dayDetailEmpty');
+  const decrire = (c: Cellule) =>
+    c.aVenir
+      ? t('home.dayToCome', { date: fmt.date(midi(c.date)) })
+      : fmt.plural(c.count, m.home.day, {
+          n: fmt.number(c.count),
+          date: fmt.date(midi(c.date)),
+        });
 
   return (
     <Card
@@ -95,95 +63,66 @@ export function ContributionCalendar({ annee, jours, partiel }: Props) {
       width="100%"
       className="contrib-calendar"
       data-testid="contrib-calendar"
-      data-vue={vueEffective}
+      data-periode={periode.cle}
     >
       <Stack gap={3} width="100%">
-        {mobile ? (
-          <div className="contrib-calendar__vues">
-            <SegmentedControl
-              value={vue}
-              onChange={v => setVue(v as Vue)}
-              label={t('home.viewGroup')}
-              size="sm"
-            >
-              <SegmentedControlItem
-                value="recente"
-                label={t('home.viewRecent')}
-              />
-              <SegmentedControlItem value="annee" label={t('home.viewYear')} />
-            </SegmentedControl>
-          </div>
-        ) : null}
-
         <div
-          ref={scrollRef}
-          className="contrib-calendar__scroll"
-          tabIndex={0}
-          role="region"
-          aria-label={t('home.calendarAria', { year: annee })}
+          className="contrib-calendar__plan"
+          style={{ ['--contrib-weeks' as string]: String(semaines.length) }}
         >
-          <div
-            className="contrib-calendar__inner"
-            style={{ ['--contrib-weeks' as string]: String(semaines.length) }}
-          >
-            <div className="contrib-calendar__mois">
-              <span className="contrib-calendar__coin" aria-hidden="true" />
-              {semaines.map((_, col) => {
-                const m = mois.find(x => x.col === col);
-                return (
-                  <span
-                    key={`m-${col}`}
-                    className="contrib-calendar__mois-label"
-                    data-first={m ? 'true' : undefined}
-                  >
-                    {m?.label ?? ''}
-                  </span>
-                );
-              })}
-            </div>
+          <div className="contrib-calendar__jours" aria-hidden="true">
+            {/* Lundi, mercredi, vendredi : une ligne sur deux suffit. */}
+            {semaines[1]?.map((c, ligne) => (
+              <span key={ligne} className="contrib-calendar__jour-label">
+                {c && ligne % 2 === 1
+                  ? nomSeul(c.date, locale, { weekday: 'short' })
+                  : ''}
+              </span>
+            ))}
+          </div>
 
-            <div className="contrib-calendar__corps">
-              <div className="contrib-calendar__jours" aria-hidden="true">
-                {JOURS_LIBELLES.map((libelle, i) => (
-                  <span key={i} className="contrib-calendar__jour-label">
-                    {libelle}
+          <div
+            ref={scrollRef}
+            className="contrib-calendar__scroll"
+            tabIndex={0}
+            role="region"
+            aria-label={t('home.calendarAria', { period: libelle })}
+          >
+            <div className="contrib-calendar__inner">
+              <div className="contrib-calendar__mois">
+                {semaines.map((_, col) => (
+                  <span key={col} className="contrib-calendar__mois-label">
+                    {nomsDeMois.get(col)}
                   </span>
                 ))}
               </div>
 
               <div className="contrib-calendar__semaines">
                 {semaines.map((semaine, col) => (
-                  <div key={`w-${col}`} className="contrib-calendar__semaine">
-                    {semaine.map((cellule, row) => {
-                      if (!cellule) {
-                        return (
-                          <span
-                            key={`e-${col}-${row}`}
-                            className="contrib-calendar__cell contrib-calendar__cell--empty"
-                          />
-                        );
-                      }
-                      const apresCoupure =
-                        coupure !== null && cellule.date > coupure;
-                      const titre = t('home.dayTitle', {
-                        count: cellule.count,
-                        date: cellule.date,
-                      });
-                      const selected = selection?.date === cellule.date;
-                      return (
+                  <div key={col} className="contrib-calendar__semaine">
+                    {semaine.map((cellule, ligne) =>
+                      cellule ? (
                         <button
                           type="button"
                           key={cellule.date}
                           className="contrib-calendar__cell"
-                          data-level={apresCoupure ? 0 : cellule.niveau}
-                          data-partial={apresCoupure ? 'true' : undefined}
-                          data-selected={selected ? 'true' : undefined}
-                          aria-label={titre}
-                          aria-pressed={selected}
-                          onClick={() => setSelection(cellule)}
+                          data-date={cellule.date}
+                          data-level={cellule.niveau}
+                          data-to-come={cellule.aVenir || undefined}
+                          data-selected={
+                            selection?.date === cellule.date || undefined
+                          }
+                          aria-label={decrire(cellule)}
+                          aria-pressed={selection?.date === cellule.date}
+                          onClick={() => setChoisie(cellule)}
                         />
-                      );
-                    })}
+                      ) : (
+                        <span
+                          key={ligne}
+                          className="contrib-calendar__cell contrib-calendar__cell--empty"
+                        />
+                      )
+                    )}
                   </div>
                 ))}
               </div>
@@ -198,7 +137,7 @@ export function ContributionCalendar({ annee, jours, partiel }: Props) {
           data-testid="contrib-day-detail"
         >
           <Text weight="semibold" display="block">
-            {detail}
+            {selection ? decrire(selection) : t('home.dayDetailEmpty')}
           </Text>
         </div>
 

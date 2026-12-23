@@ -2,6 +2,7 @@
  * Adapter GitHub.com / GitHub Enterprise : calendrier du titulaire du jeton
  * (`viewer`) via GraphQL `contributionsCollection`, plus les dépôts touchés.
  */
+import { lireJson } from '../http.mjs';
 
 const QUERY = `
 query Contrib($from: DateTime!, $to: DateTime!) {
@@ -38,10 +39,6 @@ query Contrib($from: DateTime!, $to: DateTime!) {
 }
 `;
 
-/**
- * @param {{ token: string, baseUrl?: string, annee: number }} source
- * @returns {Promise<{ depots: number, jours: { date: string, count: number }[] }>}
- */
 /** Endpoint GraphQL : GitHub.com ou GHE (hostname exact, pas un includes). */
 function graphqlEndpoint(baseUrl) {
   if (!baseUrl) return 'https://api.github.com/graphql';
@@ -66,45 +63,60 @@ function idsDepuisByRepo(coll) {
   return ids;
 }
 
-export async function collecterGithub(source) {
+/**
+ * Une requête par période : le nombre de dépôts touchés n'est donné que pour
+ * l'intervalle demandé (un an au plus). Les jours viennent des années civiles,
+ * les 12 mois glissants y sont déjà.
+ *
+ * @param {{ token: string, baseUrl?: string }} source
+ * @param {import('../periodes.mjs').Periode[]} periodes
+ * @returns {Promise<import('../periodes.mjs').Resultat>}
+ */
+export async function collecterGithub(source, periodes) {
   const graphql = graphqlEndpoint(source.baseUrl);
-  const from = `${source.annee}-01-01T00:00:00Z`;
-  const to = `${source.annee}-12-31T23:59:59Z`;
+  /** @type {Map<string, number>} */
+  const parJour = new Map();
+  /** @type {Record<string, number>} */
+  const depots = {};
 
-  const res = await fetch(graphql, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${source.token}`,
-      'Content-Type': 'application/json',
-      Accept: 'application/json',
-      'User-Agent': 'mister-contrib-releve',
-    },
-    body: JSON.stringify({ query: QUERY, variables: { from, to } }),
-  });
+  for (const periode of periodes) {
+    const body = await lireJson(graphql, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${source.token}`,
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        'User-Agent': 'mister-contrib-releve',
+      },
+      body: JSON.stringify({
+        query: QUERY,
+        variables: {
+          from: `${periode.du}T00:00:00Z`,
+          to: `${periode.au}T23:59:59Z`,
+        },
+      }),
+    });
+    if (body.errors?.length) throw new Error(body.errors[0].message);
 
-  if (!res.ok) throw new Error(`github HTTP ${res.status}`);
-  const body = await res.json();
-  if (body.errors?.length) {
-    throw new Error(`github GraphQL: ${body.errors[0].message}`);
+    const collection = body.data?.viewer?.contributionsCollection;
+    for (const week of collection?.contributionCalendar?.weeks ?? [])
+      for (const day of week.contributionDays ?? [])
+        if (day.date >= periode.du && day.date <= periode.au)
+          parJour.set(day.date, day.contributionCount ?? 0);
+
+    depots[periode.cle] = new Set([
+      ...idsDepuisByRepo(collection?.commitContributionsByRepository),
+      ...idsDepuisByRepo(collection?.issueContributionsByRepository),
+      ...idsDepuisByRepo(collection?.pullRequestContributionsByRepository),
+      ...idsDepuisByRepo(
+        collection?.pullRequestReviewContributionsByRepository
+      ),
+      ...idsDepuisByRepo(collection?.repositoryContributions?.nodes),
+    ]).size;
   }
 
-  const collection = body.data?.viewer?.contributionsCollection;
-  const weeks = collection?.contributionCalendar?.weeks ?? [];
-  const jours = [];
-  for (const week of weeks) {
-    for (const day of week.contributionDays ?? []) {
-      if (!day.date) continue;
-      jours.push({ date: day.date, count: day.contributionCount ?? 0 });
-    }
-  }
-
-  const uniques = new Set([
-    ...idsDepuisByRepo(collection?.commitContributionsByRepository),
-    ...idsDepuisByRepo(collection?.issueContributionsByRepository),
-    ...idsDepuisByRepo(collection?.pullRequestContributionsByRepository),
-    ...idsDepuisByRepo(collection?.pullRequestReviewContributionsByRepository),
-    ...idsDepuisByRepo(collection?.repositoryContributions?.nodes),
-  ]);
-
-  return { depots: uniques.size, jours };
+  return {
+    jours: [...parJour].map(([date, count]) => ({ date, count })),
+    depots,
+  };
 }

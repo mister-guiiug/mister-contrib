@@ -1,3 +1,4 @@
+import { ajouterJours, type Periode } from './periodes.ts';
 import type { Jour } from './types.ts';
 
 export type Cellule = {
@@ -5,6 +6,8 @@ export type Cellule = {
   count: number;
   /** 0 = vide, 1–4 = intensité */
   niveau: number;
+  /** Après le dernier jour mesuré : ni compté, ni à zéro. */
+  aVenir: boolean;
 };
 
 /** Seuils type contribution graph : quartiles sur les jours actifs. */
@@ -37,101 +40,54 @@ export function niveauxPour(jours: Jour[]): Map<string, number> {
 }
 
 /**
- * Grille année civile : colonnes = semaines (dimanche en tête, comme GitHub),
- * lignes = jours. Les trous hors année sont null.
+ * La grille d'une période : colonnes = semaines (dimanche en tête, comme
+ * GitHub), lignes = jours. `null` hors de la période, `aVenir` après le dernier
+ * jour mesuré.
  */
-export function grilleAnnee(
-  annee: number,
-  jours: Jour[]
-): { semaines: (Cellule | null)[][]; mois: { label: string; col: number }[] } {
+export function grille({
+  du,
+  au,
+  fin,
+  jours,
+}: Pick<Periode, 'du' | 'au' | 'fin' | 'jours'>): {
+  semaines: (Cellule | null)[][];
+  mois: { date: string; col: number }[];
+} {
   const counts = new Map(jours.map(j => [j.date, j.count]));
-  const niveaux = niveauxPour(
-    [...counts.entries()].map(([date, count]) => ({ date, count }))
-  );
-
-  const debut = new Date(Date.UTC(annee, 0, 1));
-  const fin = new Date(Date.UTC(annee, 11, 31));
-  // Décaler au dimanche précédent (ou le jour même s'il est dimanche).
-  const curseur = new Date(debut);
-  curseur.setUTCDate(curseur.getUTCDate() - curseur.getUTCDay());
+  const niveaux = niveauxPour(jours);
 
   const semaines: (Cellule | null)[][] = [];
-  do {
+  let date = ajouterJours(du, -new Date(`${du}T00:00:00Z`).getUTCDay());
+  while (date <= fin) {
     const semaine: (Cellule | null)[] = [];
     for (let d = 0; d < 7; d += 1) {
-      const y = curseur.getUTCFullYear();
-      const m = String(curseur.getUTCMonth() + 1).padStart(2, '0');
-      const day = String(curseur.getUTCDate()).padStart(2, '0');
-      const date = `${y}-${m}-${day}`;
-      if (y === annee) {
-        const count = counts.get(date) ?? 0;
-        semaine.push({
-          date,
-          count,
-          niveau: niveaux.get(date) ?? (count > 0 ? 1 : 0),
-        });
-      } else {
-        semaine.push(null);
-      }
-      curseur.setUTCDate(curseur.getUTCDate() + 1);
+      semaine.push(
+        date < du || date > fin
+          ? null
+          : {
+              date,
+              count: counts.get(date) ?? 0,
+              niveau: niveaux.get(date) ?? 0,
+              aVenir: date > au,
+            }
+      );
+      date = ajouterJours(date, 1);
     }
     semaines.push(semaine);
-  } while (curseur <= fin && semaines.length < 60);
+  }
 
-  const moisLabels = [
-    'Jan',
-    'Fév',
-    'Mar',
-    'Avr',
-    'Mai',
-    'Juin',
-    'Juil',
-    'Aoû',
-    'Sep',
-    'Oct',
-    'Nov',
-    'Déc',
-  ];
-  const mois: { label: string; col: number }[] = [];
-  let dernierMois = -1;
+  const mois: { date: string; col: number }[] = [];
   semaines.forEach((semaine, col) => {
-    const cellule = semaine.find(c => c !== null);
-    if (!cellule) return;
-    const m = Number(cellule.date.slice(5, 7)) - 1;
-    if (m !== dernierMois) {
-      mois.push({ label: moisLabels[m]!, col });
-      dernierMois = m;
-    }
+    const premier = semaine.find(c => c !== null);
+    if (!premier) return;
+    const dernier = mois.at(-1);
+    if (dernier?.date.slice(0, 7) === premier.date.slice(0, 7)) return;
+    // Une période qui commence en fin de mois : deux noms se chevaucheraient.
+    if (dernier && col - dernier.col < 3) mois.pop();
+    mois.push({ date: premier.date, col });
   });
 
   return { semaines, mois };
-}
-
-/**
- * Fenêtre glissante : les `nbSemaines` dernières semaines qui touchent
- * l’année (dimanche en tête, comme `grilleAnnee`).
- */
-export function grilleRecente(
-  annee: number,
-  jours: Jour[],
-  nbSemaines = 13
-): { semaines: (Cellule | null)[][]; mois: { label: string; col: number }[] } {
-  const pleine = grilleAnnee(annee, jours);
-  const debut = Math.max(0, pleine.semaines.length - nbSemaines);
-  const semaines = pleine.semaines.slice(debut);
-  const mois = pleine.mois
-    .filter(m => m.col >= debut)
-    .map(m => ({ label: m.label, col: m.col - debut }));
-  return { semaines, mois };
-}
-
-/** Dernier jour de l’année avec au moins une contribution. */
-export function dernierJourActif(jours: Jour[]): string | null {
-  let max: string | null = null;
-  for (const j of jours) {
-    if (j.count > 0 && (max === null || j.date > max)) max = j.date;
-  }
-  return max;
 }
 
 const DOW_ORDER = [0, 1, 2, 3, 4, 5, 6] as const;
@@ -164,20 +120,17 @@ export function picsActivite(jours: Jour[], n = 5): Jour[] {
     .slice(0, n);
 }
 
-/** Relatif « Vérifié il y a … » à partir d'un ISO. */
-export function ageRelatif(
-  genere: string | null,
-  maintenant = Date.now()
-): string | null {
-  if (!genere) return null;
-  const t = Date.parse(genere);
-  if (Number.isNaN(t)) return null;
-  const sec = Math.max(0, Math.floor((maintenant - t) / 1000));
-  if (sec < 60) return 'à l’instant';
-  const min = Math.floor(sec / 60);
-  if (min < 60) return `il y a ${min} min`;
-  const h = Math.floor(min / 60);
-  if (h < 48) return `il y a ${h} h`;
-  const j = Math.floor(h / 24);
-  return `il y a ${j} j`;
+/**
+ * Le nom d'un mois ou d'un jour, SEUL. `fmt.date` ne sait pas le rendre : elle
+ * complète toujours par le jour, le mois et l'année.
+ */
+export function nomSeul(
+  date: string,
+  locale: string,
+  options: { month?: 'short'; weekday?: 'short' | 'long' | 'narrow' }
+): string {
+  return new Intl.DateTimeFormat(locale, {
+    ...options,
+    timeZone: 'UTC',
+  }).format(new Date(`${date}T12:00:00Z`));
 }

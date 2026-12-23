@@ -20,3 +20,6 @@ coverage/
 # Artefacts Playwright — rapports, traces, vidéos, captures d'échec.
 playwright-report/
 test-results/
+
+# Travail jetable des agents
+_agent/

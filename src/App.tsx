@@ -127,6 +127,8 @@ export function Shell() {
       hrefProp="to"
       navItems={nav}
       navCurrentPath={pathname}
+      // Une année de calendrier demande plus de large que du texte.
+      width={pathname === '/' ? 'xl' : undefined}
       beforeMain={<ConnectionBanner />}
       afterMain={
         /*
