@@ -1,5 +1,8 @@
 # 0008 — Annuler plutôt que confirmer
 
+> **Sans objet depuis le 23/12/2026** : l'application n'a plus ni compte ni notes
+> ([ADR 0016](./0016-sans-compte-ni-notes.md)). Gardé pour l'histoire du choix.
+
 ## Contexte
 
 Relevé du 06/09/2026 sur les dix-sept applications du parc :

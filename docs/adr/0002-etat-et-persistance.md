@@ -1,5 +1,8 @@
 # 0002 — Zustand pour l'état vivant, magasin versionné pour ce qui survit
 
+> **Sans objet depuis le 23/12/2026** : plus aucun état ne survit à l'écran, Zustand
+> est retiré ([ADR 0016](./0016-sans-compte-ni-notes.md)).
+
 ## Contexte
 
 Treize applications sur dix-sept utilisent Zustand ; aucune n'avait la même

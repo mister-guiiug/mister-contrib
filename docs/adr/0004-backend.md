@@ -1,5 +1,8 @@
 # 0004 — Un port, un repli local, une migration port par port
 
+> **Sans objet depuis le 23/12/2026** : l'application n'a plus ni compte ni notes
+> ([ADR 0016](./0016-sans-compte-ni-notes.md)). Gardé pour l'histoire du choix.
+
 ## Contexte
 
 Le socle publie `backend.js` depuis longtemps — sélection du backend, repli

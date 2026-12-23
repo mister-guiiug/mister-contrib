@@ -34,6 +34,7 @@ personne à la rediscuter.
 | [0013](./0013-lire-hors-ligne.md)               | Lire hors ligne : le dernier état connu, copié derrière le port  |
 | [0014](./0014-astryx-accueil.md)                | Accueil public sur Astryx (Meta) + thème Butter                  |
 | [0015](./0015-historique-et-periodes.md)        | Garder l'historique ; 12 mois glissants et année civile          |
+| [0016](./0016-sans-compte-ni-notes.md)          | Ni compte, ni notes, ni base : la page ne garde rien du visiteur |
 
 ## Quand une application s'écarte
 

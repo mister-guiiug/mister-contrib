@@ -1,5 +1,8 @@
 # 0009 — Effacer son compte, pas seulement ses données
 
+> **Sans objet depuis le 23/12/2026** : l'application n'a plus ni compte ni notes
+> ([ADR 0016](./0016-sans-compte-ni-notes.md)). Gardé pour l'histoire du choix.
+
 ## Contexte
 
 Relevé du 06/09/2026 sur le parc. Dix applications ont des comptes ; **deux**
