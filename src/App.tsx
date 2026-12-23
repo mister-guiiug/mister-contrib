@@ -6,7 +6,7 @@ import {
   Routes,
   useLocation,
 } from 'react-router-dom';
-import { Home, Info, Settings, UserRound } from 'lucide-react';
+import { Home, Info, Settings } from 'lucide-react';
 import { AppShell } from '@mister-guiiug/dev-pwa-config/react/app-shell';
 import { ObservabilityBoundary } from '@mister-guiiug/dev-pwa-config/react/error-boundary';
 import { ConnectionBanner } from '@mister-guiiug/dev-pwa-config/react/connection-banner';
@@ -19,11 +19,10 @@ import { registerSW } from 'virtual:pwa-register';
 import { useI18n } from './i18n/index.ts';
 import { SettingsScreen } from './features/settings/SettingsScreen.tsx';
 import { AboutScreen } from './features/about/AboutScreen.tsx';
-import { AccountScreen } from './features/account/AccountScreen.tsx';
 
 /**
  * Accueil chargé à part : Astryx + thème Butter ne doivent pas grossir le
- * chemin critique des écrans famille (réglages, compte). Voir ADR 0014.
+ * chemin critique des écrans famille (réglages, à propos). Voir ADR 0014.
  * Le thunk est nommé une fois : `lazy()`, `useIdlePrefetch` et `items[].load`
  * partagent la même promesse (exigence `pwa-doctor`).
  */
@@ -93,11 +92,6 @@ export function Shell() {
       icon: <Settings aria-hidden="true" />,
     },
     {
-      href: '/compte',
-      label: t('nav.account'),
-      icon: <UserRound aria-hidden="true" />,
-    },
-    {
       href: '/a-propos',
       label: t('nav.about'),
       icon: <Info aria-hidden="true" />,
@@ -115,7 +109,6 @@ export function Shell() {
   const titles: Record<string, string> = {
     '/': t('app.name'),
     '/reglages': t('settings.title'),
-    '/compte': t('account.title'),
     '/a-propos': t('about.title'),
   };
 
@@ -180,7 +173,6 @@ export function Shell() {
         <Routes key={pathname}>
           <Route path="/" element={<HomeScreen />} />
           <Route path="/reglages" element={<SettingsScreen />} />
-          <Route path="/compte" element={<AccountScreen />} />
           <Route path="/a-propos" element={<AboutScreen />} />
           {/* Le repli de route rend l'accueil ; le repli de SERVEUR est le
               `404.html` posé par `spaFallbackPlugin`. Les deux sont

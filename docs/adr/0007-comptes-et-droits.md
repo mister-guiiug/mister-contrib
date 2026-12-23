@@ -1,5 +1,8 @@
 # 0007 — Comptes et droits : la base décide, l'interface se contente d'obéir
 
+> **Sans objet depuis le 23/12/2026** : l'application n'a plus ni compte ni notes
+> ([ADR 0016](./0016-sans-compte-ni-notes.md)). Gardé pour l'histoire du choix.
+
 ## Contexte
 
 Le socle a le **port** d'authentification (`auth/*`), un instantané React et une

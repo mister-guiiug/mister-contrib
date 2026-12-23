@@ -1,10 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { cleanup, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { AuthProvider } from '@mister-guiiug/dev-pwa-config/react/auth-provider';
-import { ToastProvider } from '@mister-guiiug/dev-pwa-config/react/toast';
 import { I18nProvider } from './i18n/index.ts';
-import { authAdapter } from './auth/index.ts';
 import { Shell } from './App.tsx';
 
 /*
@@ -25,16 +22,9 @@ function monterSous(chemin: string) {
   window.history.replaceState(null, '', `${BASE}${chemin}`);
   render(
     <I18nProvider>
-      {/* Les fournisseurs de `main.tsx` que les écrans lisent : la session et
-          les notifications. `authAdapter()` rend `null` sans backend distant,
-          le fournisseur reste alors en mode local. */}
-      <AuthProvider adapter={authAdapter()}>
-        <ToastProvider>
-          <MemoryRouter basename={BASE} initialEntries={[`${BASE}${chemin}`]}>
-            <Shell />
-          </MemoryRouter>
-        </ToastProvider>
-      </AuthProvider>
+      <MemoryRouter basename={BASE} initialEntries={[`${BASE}${chemin}`]}>
+        <Shell />
+      </MemoryRouter>
     </I18nProvider>
   );
   const barre = within(

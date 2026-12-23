@@ -1,4 +1,4 @@
-// Suite a11y (axe-core + Playwright) : les quatre écrans, dans les deux thèmes.
+// Suite a11y (axe-core + Playwright) : les trois écrans, dans les deux thèmes.
 //
 // Le tag @a11y permet de filtrer en CI : `playwright test --grep @a11y`.
 import { test, expect, type Page } from '@playwright/test';
@@ -34,15 +34,6 @@ const ECRANS: {
     pret: async page => {
       await expect(
         page.getByRole('heading', { level: 1, name: 'Réglages', exact: true })
-      ).toBeVisible();
-    },
-  },
-  {
-    chemin: '/compte',
-    nom: 'Compte',
-    pret: async page => {
-      await expect(
-        page.getByRole('heading', { level: 1, name: 'Compte', exact: true })
       ).toBeVisible();
     },
   },

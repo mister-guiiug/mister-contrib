@@ -1,5 +1,8 @@
 # 0010 — Écrire hors ligne : une file, sur le port, pas dans l'adaptateur
 
+> **Sans objet depuis le 23/12/2026** : l'application n'a plus ni compte ni notes
+> ([ADR 0016](./0016-sans-compte-ni-notes.md)). Gardé pour l'histoire du choix.
+
 ## Contexte
 
 Le socle porte trois pièces pour l'écriture hors ligne : `sync-queue`,

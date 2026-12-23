@@ -103,10 +103,6 @@ export default defineConfig(({ command }) => {
         // l'échec ne se verrait qu'en console, sur le site déployé, une fois
         // le consentement donné.
         analytics: true,
-        // LE PROJET SUPABASE s'ouvre de lui-même : `cspPlugin` lit
-        // `VITE_SUPABASE_URL` et ajoute l'origine EXACTE du projet, avec sa
-        // websocket (socle 6.32.0, promu d'ici et de onze apps). Sans la
-        // variable, rien ne s'ouvre.
       }),
 
       // Repli SPA : sans `404.html`, rafraîchir un lien profond sert la page

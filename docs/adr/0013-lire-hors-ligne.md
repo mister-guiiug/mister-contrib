@@ -1,5 +1,8 @@
 # 0013 — Lire hors ligne : le dernier état connu, copié derrière le port
 
+> **Sans objet depuis le 23/12/2026** : l'application n'a plus ni compte ni notes
+> ([ADR 0016](./0016-sans-compte-ni-notes.md)). Gardé pour l'histoire du choix.
+
 ## Contexte
 
 L'audit hors ligne du 05/11/2026 a rechargé hors ligne, dans Chromium, les
