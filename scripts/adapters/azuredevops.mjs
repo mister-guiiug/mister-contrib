@@ -1,138 +1,134 @@
 /**
  * Adapter Azure DevOps : commits + PR du titulaire du jeton uniquement —
  * jamais tous les commits de l’organisation.
+ *
+ * UNE PULL REQUEST SE COMPTE UNE FOIS. La liste se demande par PROJET ; elle
+ * était demandée pour chaque dépôt du projet, si bien qu'une PR valait autant
+ * de contributions que le projet a de dépôts, et les marquait tous « touchés ».
+ * Un commit trouvé par l'adresse ET par le nom de son auteur comptait deux
+ * fois : on compte des identifiants, pas des réponses.
  */
-
+import { ErreurHttp, lireJson, parLots } from '../http.mjs';
+import { compteur } from '../periodes.mjs';
 import { correspondUser } from '../users.mjs';
 
-/**
- * @param {string} org
- * @param {string} token
- * @param {string} path
- * @param {Record<string, string>} [query]
- */
-async function adoGet(org, token, path, query = {}) {
-  const url = new URL(
-    `https://dev.azure.com/${encodeURIComponent(org)}${path}`
-  );
-  for (const [k, v] of Object.entries(query)) url.searchParams.set(k, v);
-  if (!url.searchParams.has('api-version')) {
-    url.searchParams.set('api-version', '7.1');
+const PAR_PAGE = 100;
+
+/** Un dépôt désactivé ou fermé au jeton ne bloque pas le reste ; une panne, si. */
+async function siAccessible(lecture) {
+  try {
+    await lecture();
+  } catch (err) {
+    if (err instanceof ErreurHttp && [401, 403, 404].includes(err.status))
+      return;
+    throw err;
   }
-  const auth = Buffer.from(`:${token}`).toString('base64');
-  const res = await fetch(url, {
-    headers: {
-      Authorization: `Basic ${auth}`,
-      Accept: 'application/json',
-      'User-Agent': 'mister-contrib-releve',
-    },
-  });
-  if (!res.ok) throw new Error(`azuredevops HTTP ${res.status} ${path}`);
-  return res.json();
 }
 
 /**
- * @param {{ token: string, org: string, annee: number }} source
+ * @param {{ token: string, org: string }} source
+ * @param {import('../periodes.mjs').Periode[]} periodes
  */
-export async function collecterAzureDevops(source) {
-  if (!source.org) throw new Error('azuredevops: org manquant');
+export async function collecterAzureDevops(source, periodes) {
+  if (!source.org) throw new Error('organisation manquante');
+  const compte = compteur(periodes);
+  const auth = Buffer.from(`:${source.token}`).toString('base64');
 
-  const reposBody = await adoGet(
-    source.org,
-    source.token,
-    '/_apis/git/repositories'
-  );
-  const repos = reposBody.value ?? [];
-  const from = `${source.annee}-01-01T00:00:00Z`;
-  const to = `${source.annee}-12-31T23:59:59Z`;
-
-  /** @type {Map<string, number>} */
-  const byDate = new Map();
-  /** @type {Set<string>} */
-  const depotsTouches = new Set();
-  const bump = (date, repoId) => {
-    if (!date?.startsWith(String(source.annee))) return;
-    byDate.set(date, (byDate.get(date) ?? 0) + 1);
-    if (repoId) depotsTouches.add(String(repoId));
+  /** @param {string} path @param {Record<string, string>} [query] */
+  const lire = (path, query = {}) => {
+    const url = new URL(
+      `https://dev.azure.com/${encodeURIComponent(source.org)}${path}`
+    );
+    url.searchParams.set('api-version', '7.1');
+    for (const [k, v] of Object.entries(query)) url.searchParams.set(k, v);
+    return lireJson(url, {
+      headers: {
+        Authorization: `Basic ${auth}`,
+        Accept: 'application/json',
+        'User-Agent': 'mister-contrib-releve',
+      },
+    });
   };
 
-  const me = await adoGet(source.org, source.token, '/_apis/connectionData', {
-    'api-version': '7.1-preview.1',
-  }).catch(() => null);
-  const tokenEmail =
-    me?.authenticatedUser?.properties?.Account?.['$value'] ?? null;
-  const tokenDisplay =
-    me?.authenticatedUser?.providerDisplayName ??
-    me?.authenticatedUser?.customDisplayName ??
-    null;
-  const filtre = [tokenEmail, tokenDisplay]
-    .map(v => (v == null ? '' : String(v).trim()))
+  /** Toutes les pages d'une liste, l'une après l'autre. */
+  async function* pages(path, query) {
+    for (let skip = 0; ; skip += PAR_PAGE) {
+      const { value = [] } = await lire(path, {
+        ...query,
+        $top: String(PAR_PAGE),
+        $skip: String(skip),
+      });
+      yield* value;
+      if (value.length < PAR_PAGE) return;
+    }
+  }
+
+  const { value: depots = [] } = await lire('/_apis/git/repositories');
+  const moi = (
+    await lire('/_apis/connectionData', { 'api-version': '7.1-preview.1' })
+  )?.authenticatedUser;
+  const identites = [
+    moi?.properties?.Account?.['$value'],
+    moi?.providerDisplayName ?? moi?.customDisplayName,
+  ]
+    .map(v => String(v ?? '').trim())
     .filter(Boolean);
-  if (filtre.length === 0) {
-    throw new Error(
-      'azuredevops: impossible de résoudre le titulaire du jeton'
-    );
-  }
+  if (identites.length === 0) throw new Error('titulaire du jeton introuvable');
 
-  for (const repo of repos) {
-    const project = repo.project?.name;
-    const repoId = repo.id;
-    if (!project || !repoId) continue;
+  const vus = new Set();
+  const uneFois = (id, quand, depot) => {
+    // Un commit présent dans deux dépôts les touche tous les deux, et ne vaut
+    // qu'une contribution.
+    compte.toucher(quand, depot);
+    if (vus.has(id)) return;
+    vus.add(id);
+    compte.ajouter(quand);
+  };
 
-    try {
-      for (const auteur of filtre) {
-        const commits = await adoGet(
-          source.org,
-          source.token,
-          `/${encodeURIComponent(project)}/_apis/git/repositories/${repoId}/commits`,
-          {
-            'searchCriteria.fromDate': from,
-            'searchCriteria.toDate': to,
-            'searchCriteria.author': auteur,
-            $top: '100',
-          }
-        );
-        for (const c of commits.value ?? []) {
-          const date = String(c.author?.date ?? c.committer?.date ?? '').slice(
-            0,
-            10
+  const projets = new Set();
+  for (const d of depots) if (d.project?.name) projets.add(d.project.name);
+
+  await parLots([...projets], 6, projet =>
+    siAccessible(async () => {
+      const chemin = `/${encodeURIComponent(projet)}/_apis/git/pullrequests`;
+      for await (const pr of pages(chemin, {
+        'searchCriteria.status': 'all',
+        'searchCriteria.minTime': `${compte.du}T00:00:00Z`,
+      })) {
+        const auteur = pr.createdBy;
+        const estMoi =
+          (moi?.id && auteur?.id === moi.id) ||
+          correspondUser(auteur?.uniqueName, identites) ||
+          correspondUser(auteur?.displayName, identites);
+        if (estMoi)
+          uneFois(
+            `pr:${pr.repository?.id}:${pr.pullRequestId}`,
+            pr.creationDate,
+            pr.repository?.id
           );
-          bump(date, repoId);
-        }
       }
-    } catch {
-      // un dépôt inaccessible ne bloque pas le reste
-    }
+    })
+  );
 
-    try {
-      const prs = await adoGet(
-        source.org,
-        source.token,
-        `/${encodeURIComponent(project)}/_apis/git/pullrequests`,
-        {
-          'searchCriteria.status': 'all',
-          'searchCriteria.minTime': from,
-          $top: '100',
-        }
-      );
-      for (const pr of prs.value ?? []) {
-        const createur =
-          pr.createdBy?.uniqueName ??
-          pr.createdBy?.directoryAlias ??
-          pr.createdBy?.displayName ??
-          null;
-        if (!correspondUser(createur, filtre)) continue;
-        const date = String(pr.creationDate ?? '').slice(0, 10);
-        bump(date, repoId);
-      }
-    } catch {
-      // idem
-    }
-  }
+  await parLots(
+    depots.filter(d => d.id && d.project?.name),
+    6,
+    depot =>
+      siAccessible(async () => {
+        const chemin = `/${encodeURIComponent(depot.project.name)}/_apis/git/repositories/${depot.id}/commits`;
+        for (const auteur of identites)
+          for await (const c of pages(chemin, {
+            'searchCriteria.fromDate': `${compte.du}T00:00:00Z`,
+            'searchCriteria.toDate': `${compte.au}T23:59:59Z`,
+            'searchCriteria.author': auteur,
+          }))
+            uneFois(
+              `commit:${c.commitId}`,
+              c.author?.date ?? c.committer?.date,
+              depot.id
+            );
+      })
+  );
 
-  const jours = [...byDate.entries()]
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([date, count]) => ({ date, count }));
-
-  return { depots: depotsTouches.size, jours };
+  return compte.resultat();
 }

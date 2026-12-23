@@ -33,6 +33,7 @@ personne à la rediscuter.
 | [0012](./0012-posthog-en-europe.md)             | PostHog en Europe remplace GA4 — l'outil, pas la forme           |
 | [0013](./0013-lire-hors-ligne.md)               | Lire hors ligne : le dernier état connu, copié derrière le port  |
 | [0014](./0014-astryx-accueil.md)                | Accueil public sur Astryx (Meta) + thème Butter                  |
+| [0015](./0015-historique-et-periodes.md)        | Garder l'historique ; 12 mois glissants et année civile          |
 
 ## Quand une application s'écarte
 

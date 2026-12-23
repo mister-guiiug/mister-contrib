@@ -2,6 +2,10 @@ import { useEffect, useMemo, useState } from 'react';
 import { Card } from '@astryxdesign/core/Card';
 import { Grid } from '@astryxdesign/core/Grid';
 import { Heading } from '@astryxdesign/core/Heading';
+import {
+  SegmentedControl,
+  SegmentedControlItem,
+} from '@astryxdesign/core/SegmentedControl';
 import { Stack } from '@astryxdesign/core/Stack';
 import { Text } from '@astryxdesign/core/Text';
 import { Theme } from '@astryxdesign/core/theme';
@@ -12,9 +16,10 @@ import { useThemeContext } from '@mister-guiiug/dev-pwa-config/react/theme-provi
 import { defaultThemeSlug, themes } from '../../astryx-themes.ts';
 import { useI18n } from '../../i18n/index.ts';
 import { REPO_URL } from '../../app/links.ts';
-import { ageRelatif, picsActivite, rythmeSemaine } from './calendar.ts';
+import { nomSeul, picsActivite, rythmeSemaine } from './calendar.ts';
 import { ContributionCalendar } from './ContributionCalendar.tsx';
 import { loadDonnees } from './loadDonnees.ts';
+import { periodesDe, regularite } from './periodes.ts';
 import type { Donnees } from './types.ts';
 
 function vide(annee = new Date().getFullYear()): Donnees {
@@ -24,24 +29,29 @@ function vide(annee = new Date().getFullYear()): Donnees {
     contributions: 0,
     depots: 0,
     jours: [],
+    historique: [],
   };
 }
 
-const DOW_SHORT = ['D', 'L', 'M', 'M', 'J', 'V', 'S'] as const;
+/** Un jour de la semaine, 0 = dimanche : le 4 janvier 2026 en est un. */
+const jourDeSemaine = (dow: number) =>
+  `2026-01-${String(4 + dow).padStart(2, '0')}`;
 
 /**
- * Accueil public : totaux + calendrier consolidé + rythme + pics.
+ * Accueil public : totaux + calendrier consolidé + rythme + pics, sur les 12
+ * derniers mois ou sur une année civile. Tout l'écran suit la période choisie.
  * Peint avec Astryx (thème Butter) — le reste de l’app reste sur le socle.
  * Aucune forge n’est nommée. Garde l’accroche et le pied de page famille.
  */
 export function HomeScreen() {
-  const { t, fmt } = useI18n();
+  const { t, fmt, locale } = useI18n();
   const themeCtx = useThemeContext();
   const astryxMode =
     themeCtx?.resolved === 'dark' || themeCtx?.resolved === 'light'
       ? themeCtx.resolved
       : 'system';
   const [donnees, setDonnees] = useState<Donnees | null>(null);
+  const [cle, setCle] = useState<string | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
 
   useEffect(() => {
@@ -61,16 +71,40 @@ export function HomeScreen() {
     return () => ac.abort();
   }, []);
 
-  const age = ageRelatif(donnees?.genere ?? null);
-  const rythme = useMemo(
-    () => (donnees ? rythmeSemaine(donnees.jours) : []),
+  const periodes = useMemo(
+    () => (donnees ? periodesDe(donnees) : []),
     [donnees]
   );
-  const pics = useMemo(
-    () => (donnees ? picsActivite(donnees.jours, 5) : []),
-    [donnees]
-  );
+  const periode = periodes.find(p => p.cle === cle) ?? periodes[0];
+  const jours = periode?.jours;
+  const rythme = useMemo(() => rythmeSemaine(jours ?? []), [jours]);
+  const pics = useMemo(() => picsActivite(jours ?? [], 5), [jours]);
+  const { actifs, serie } = useMemo(() => regularite(jours ?? []), [jours]);
   const maxRythme = Math.max(1, ...rythme.map(r => r.moyenne));
+
+  const jourLong = (dow: number) =>
+    t('home.weekdayBar', {
+      day: nomSeul(jourDeSemaine(dow), locale, { weekday: 'long' }),
+      count: fmt.number(Math.round(rythme[dow]!.moyenne)),
+    });
+  const annee = periode?.annee ? String(periode.annee) : null;
+  const chiffres = periode
+    ? [
+        {
+          valeur: periode.contributions,
+          libelle: annee
+            ? t('home.contributionsLabel', { year: annee })
+            : t('home.contributionsRolling'),
+        },
+        {
+          valeur: periode.depots,
+          libelle: t('home.reposLabel'),
+          testId: 'depots-total',
+        },
+        { valeur: actifs, libelle: t('home.activeDaysLabel') },
+        { valeur: serie, libelle: t('home.streakLabel') },
+      ]
+    : [];
 
   return (
     <Theme theme={themes[defaultThemeSlug]} mode={astryxMode}>
@@ -79,15 +113,15 @@ export function HomeScreen() {
           <Text type="supporting" display="block">
             {t('app.tagline')}
           </Text>
-          {age ? (
+          {donnees?.genere ? (
             <Text
               type="supporting"
               size="sm"
               display="block"
               data-testid="releve-frais"
             >
-              {t('home.verified', { when: age })}
-              {donnees?.partiel ? ` · ${t('home.partial')}` : null}
+              {t('home.verified', { when: fmt.relative(donnees.genere) })}
+              {donnees.partiel ? ` · ${t('home.partial')}` : null}
             </Text>
           ) : null}
         </Stack>
@@ -98,51 +132,62 @@ export function HomeScreen() {
           <SkeletonGroup label={t('home.loading')} lines={4} className="mt-2" />
         ) : null}
 
-        {donnees ? (
+        {periode ? (
           <>
+            {periodes.length > 1 ? (
+              <div className="contrib-periodes">
+                <SegmentedControl
+                  value={periode.cle}
+                  onChange={setCle}
+                  label={t('home.periodGroup')}
+                  size="sm"
+                >
+                  {periodes.map(p => (
+                    <SegmentedControlItem
+                      key={p.cle}
+                      value={p.cle}
+                      label={p.annee ? String(p.annee) : t('home.rolling')}
+                    />
+                  ))}
+                </SegmentedControl>
+              </div>
+            ) : null}
+
             <Grid
-              columns={2}
+              columns={{ minWidth: 120, max: 4 }}
               gap={3}
               width="100%"
-              maxWidth={448}
               className="contrib-home__stats"
               aria-label={t('home.title')}
             >
-              <Card padding={3} elevation="low">
-                <Stack gap={1}>
-                  <Text
-                    size="3xl"
-                    weight="bold"
-                    display="block"
-                    style={{ fontVariantNumeric: 'tabular-nums' }}
-                  >
-                    {fmt.number(donnees.contributions)}
-                  </Text>
-                  <Heading level={2}>
-                    {t('home.contributionsLabel', { year: donnees.annee })}
-                  </Heading>
-                </Stack>
-              </Card>
-              <Card padding={3} elevation="low">
-                <Stack gap={1}>
-                  <Text
-                    size="3xl"
-                    weight="bold"
-                    display="block"
-                    data-testid="depots-total"
-                    style={{ fontVariantNumeric: 'tabular-nums' }}
-                  >
-                    {fmt.number(donnees.depots)}
-                  </Text>
-                  <Heading level={2}>{t('home.reposLabel')}</Heading>
-                </Stack>
-              </Card>
+              {chiffres.map(c => (
+                <Card key={c.libelle} padding={3} elevation="low">
+                  <Stack gap={1}>
+                    <Text
+                      size="3xl"
+                      weight="bold"
+                      display="block"
+                      data-testid={c.testId}
+                      style={{ fontVariantNumeric: 'tabular-nums' }}
+                    >
+                      {fmt.number(c.valeur)}
+                    </Text>
+                    <Heading level={2}>{c.libelle}</Heading>
+                  </Stack>
+                </Card>
+              ))}
             </Grid>
 
             <ContributionCalendar
-              annee={donnees.annee}
-              jours={donnees.jours}
-              partiel={donnees.partiel}
+              key={periode.cle}
+              periode={periode}
+              libelle={
+                annee ??
+                t('home.range', {
+                  from: fmt.date(new Date(`${periode.du}T12:00:00Z`)),
+                  to: fmt.date(new Date(`${periode.au}T12:00:00Z`)),
+                })
+              }
             />
 
             <Grid columns={{ minWidth: 280, max: 2 }} gap={3} width="100%">
@@ -154,7 +199,9 @@ export function HomeScreen() {
                   <div
                     className="contrib-rythme"
                     role="img"
-                    aria-label={t('home.weekdayAria')}
+                    aria-label={t('home.weekdayAria', {
+                      list: rythme.map(r => jourLong(r.dow)).join(', '),
+                    })}
                   >
                     {rythme.map(r => (
                       <div key={r.dow} className="contrib-rythme__col">
@@ -163,13 +210,12 @@ export function HomeScreen() {
                           style={{
                             height: `${Math.max(4, Math.round((r.moyenne / maxRythme) * 72))}px`,
                           }}
-                          title={t('home.weekdayBar', {
-                            day: DOW_SHORT[r.dow]!,
-                            count: fmt.number(Math.round(r.moyenne)),
-                          })}
+                          title={jourLong(r.dow)}
                         />
                         <span className="contrib-rythme__label">
-                          {DOW_SHORT[r.dow]}
+                          {nomSeul(jourDeSemaine(r.dow), locale, {
+                            weekday: 'narrow',
+                          })}
                         </span>
                       </div>
                     ))}
@@ -180,7 +226,9 @@ export function HomeScreen() {
               <Card padding={3} aria-labelledby="contrib-pics-titre">
                 <Stack gap={3}>
                   <Heading level={2} id="contrib-pics-titre">
-                    {t('home.peaksTitle', { year: donnees.annee })}
+                    {annee
+                      ? t('home.peaksTitle', { year: annee })
+                      : t('home.peaksRolling')}
                   </Heading>
                   {pics.length === 0 ? (
                     <Text type="supporting" display="block">

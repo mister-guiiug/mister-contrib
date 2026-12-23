@@ -1,9 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  ageRelatif,
-  dernierJourActif,
-  grilleAnnee,
-  grilleRecente,
+  grille,
   niveauxPour,
   picsActivite,
   rythmeSemaine,
@@ -20,40 +17,41 @@ describe('niveauxPour', () => {
   });
 });
 
-describe('grilleAnnee', () => {
-  it('ne place que des cellules de l’année demandée', () => {
-    const { semaines } = grilleAnnee(2026, [{ date: '2026-06-15', count: 3 }]);
-    const cellules = semaines.flat().filter(Boolean);
-    expect(cellules.every(c => c!.date.startsWith('2026'))).toBe(true);
-    expect(cellules.some(c => c!.date === '2026-06-15' && c!.count === 3)).toBe(
-      true
+describe('grille', () => {
+  const periode = (du: string, au: string, fin = au) => ({
+    du,
+    au,
+    fin,
+    jours: [{ date: '2026-06-15', count: 3 }],
+  });
+
+  it('ne place que des jours de la période, et marque ceux à venir', () => {
+    const { semaines } = grille(
+      periode('2026-01-01', '2026-12-23', '2026-12-31')
     );
+    const cellules = semaines.flat().filter(c => c !== null);
+    expect(cellules).toHaveLength(365);
+    expect(cellules.find(c => c.date === '2026-06-15')?.count).toBe(3);
+    expect(cellules.filter(c => c.aVenir)).toHaveLength(8);
+    expect(semaines.every(s => s.length === 7)).toBe(true);
+  });
+
+  it('passe d’une année à l’autre, sans noms de mois qui se chevauchent', () => {
+    const { semaines, mois } = grille(periode('2025-12-24', '2026-12-23'));
+    expect(semaines).toHaveLength(53);
+    // Décembre 2025 n'a que deux semaines : janvier prend sa place.
+    expect(mois[0]!.date.slice(0, 7)).toBe('2026-01');
+    expect(mois.at(-1)!.date.slice(0, 7)).toBe('2026-12');
   });
 });
 
-describe('grilleRecente', () => {
-  it('ne garde que les dernières semaines', () => {
-    const pleine = grilleAnnee(2026, [{ date: '2026-11-01', count: 2 }]);
-    const { semaines } = grilleRecente(
-      2026,
-      [{ date: '2026-11-01', count: 2 }],
-      13
-    );
-    expect(semaines.length).toBe(Math.min(13, pleine.semaines.length));
-  });
-});
-
-describe('dernierJourActif / pics / rythme', () => {
+describe('pics / rythme', () => {
   const jours = [
     { date: '2026-01-05', count: 10 }, // lundi
     { date: '2026-01-06', count: 20 }, // mardi
     { date: '2026-01-11', count: 5 }, // dimanche
     { date: '2026-10-26', count: 100 },
   ];
-
-  it('retrouve le dernier jour actif', () => {
-    expect(dernierJourActif(jours)).toBe('2026-10-26');
-  });
 
   it('classe les pics', () => {
     expect(picsActivite(jours, 2).map(j => j.count)).toEqual([100, 20]);
@@ -64,18 +62,5 @@ describe('dernierJourActif / pics / rythme', () => {
     expect(r).toHaveLength(7);
     // 2026-01-05 et 2026-10-26 sont tous deux des lundis
     expect(r[1]!.moyenne).toBe(55);
-  });
-});
-
-describe('ageRelatif', () => {
-  it('retourne null sans genere', () => {
-    expect(ageRelatif(null)).toBeNull();
-  });
-
-  it('formule les minutes', () => {
-    const maintenant = Date.parse('2026-11-15T12:00:00Z');
-    expect(ageRelatif('2026-11-15T11:45:00Z', maintenant)).toBe(
-      'il y a 15 min'
-    );
   });
 });

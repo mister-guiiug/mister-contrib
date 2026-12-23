@@ -90,7 +90,8 @@ body {
 
 /*
  * Niveaux du calendrier : accent bleu du thème Butter (ni vert GitHub,
- * ni orange GitLab). Cellules en rem fixes sur mobile, fluides ≥ 40rem.
+ * ni orange GitLab). Au téléphone, des cases assez grandes pour le doigt, et la
+ * grille défile ; sur un écran large, une année entière tient en largeur.
  */
 :root {
   --contrib-0: #efe6c8;
@@ -98,9 +99,10 @@ body {
   --contrib-2: #6fa3d9;
   --contrib-3: #3a7ec0;
   --contrib-4: #1a5a9a;
-  --contrib-cell: 0.7rem;
-  --contrib-gap: 0.18rem;
-  --contrib-label: 1.35rem;
+  --contrib-cell: 0.95rem;
+  --contrib-gap: 0.22rem;
+  --contrib-label: 1.55rem;
+  --contrib-mois: 1rem;
 }
 
 [data-theme='dark'] {
@@ -123,17 +125,17 @@ body {
   width: 100%;
 }
 
-.contrib-calendar[data-vue='recente'] {
-  --contrib-cell: 0.95rem;
-  --contrib-gap: 0.22rem;
-  --contrib-label: 1.55rem;
+/* « contributions » se coupait en deux au téléphone, à la taille d'un titre. */
+.contrib-home__stats h2 {
+  font-size: 0.9rem;
+  line-height: 1.3;
 }
 
 /*
  * LE SEGMENT NON CHOISI DOIT SE LIRE. Astryx l'écrit en
  * `--color-text-secondary` sur le voile du contrôle (`--color-neutral`, un
  * dixième de clair en sombre) : 4,46:1 en thème sombre pour 4,5 exigés
- * (axe, au téléphone — le sélecteur n'existe que là). Dans ce contrôle
+ * (axe). Dans ce contrôle
  * seulement, le gris secondaire est rapproché du texte principal : plus clair
  * en sombre, plus foncé en clair (les deux jetons sont des `light-dark()`),
  * environ 5,4:1 en sombre. Le segment choisi garde sa pastille.
@@ -141,8 +143,9 @@ body {
  * Le mélange se calcule sur le parent puis descend au contrôle : une propriété
  * personnalisée ne peut pas se citer elle-même.
  */
-.contrib-calendar__vues {
-  margin-bottom: 0.75rem;
+.contrib-periodes {
+  max-width: 100%;
+  overflow-x: auto;
   --contrib-vue-texte: color-mix(
     in srgb,
     var(--color-text-secondary) 75%,
@@ -150,11 +153,18 @@ body {
   );
 }
 
-.contrib-calendar__vues > .astryx-segmented-control {
+.contrib-periodes > .astryx-segmented-control {
   --color-text-secondary: var(--contrib-vue-texte);
 }
 
+.contrib-calendar__plan {
+  display: flex;
+  gap: var(--contrib-gap);
+}
+
 .contrib-calendar__scroll {
+  flex: 1 1 auto;
+  min-width: 0;
   overflow-x: auto;
   overscroll-behavior-x: contain;
   -webkit-overflow-scrolling: touch;
@@ -181,32 +191,26 @@ body {
   flex-direction: column;
   gap: 0.3rem;
   width: max-content;
-  min-width: 100%;
+  /* Le fondu des bords ne doit pas voiler la semaine en cours. */
+  padding-inline: 0.6rem;
 }
 
 .contrib-calendar__mois {
   display: grid;
-  grid-template-columns: var(--contrib-label) repeat(
-      var(--contrib-weeks),
-      var(--contrib-cell)
-    );
+  grid-template-columns: repeat(var(--contrib-weeks), var(--contrib-cell));
   column-gap: var(--contrib-gap);
   align-items: end;
-  min-height: 1rem;
-}
-
-.contrib-calendar__corps {
-  display: flex;
-  align-items: stretch;
-  gap: var(--contrib-gap);
+  height: var(--contrib-mois);
 }
 
 .contrib-calendar__jours {
   display: grid;
   grid-template-rows: repeat(7, var(--contrib-cell));
   row-gap: var(--contrib-gap);
-  width: var(--contrib-label);
   flex: 0 0 var(--contrib-label);
+  align-content: start;
+  /* Sous la ligne des mois, qui défile à côté. */
+  padding-top: calc(var(--contrib-mois) + 0.3rem);
 }
 
 .contrib-calendar__semaines {
@@ -235,7 +239,7 @@ body {
   align-items: center;
 }
 
-.contrib-calendar__mois-label[data-first='true'] {
+.contrib-calendar__mois-label {
   overflow: visible;
 }
 
@@ -280,7 +284,7 @@ body {
   background: var(--contrib-4);
 }
 
-.contrib-calendar__cell[data-partial='true'] {
+.contrib-calendar__cell[data-to-come] {
   background: color-mix(in srgb, var(--contrib-0) 55%, transparent);
   opacity: 0.55;
 }
@@ -372,7 +376,7 @@ body {
   }
 
   .contrib-calendar__inner {
-    margin-inline: auto;
+    padding-inline: 0.2rem;
   }
 
   .contrib-calendar__mois-label,
@@ -383,8 +387,6 @@ body {
 
 @media (min-width: 56rem) {
   :root {
-    --contrib-cell: 0.95rem;
-    --contrib-gap: 0.22rem;
     --contrib-label: 1.85rem;
   }
 
