@@ -48,29 +48,29 @@
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
-    "@vitejs/plugin-react": "^6.3.1",
+    "@vitejs/plugin-react": "^6.4.0",
     "@vitest/coverage-v8": "^5.1.2",
     "eslint": "^10.17.0",
     "husky": "^9.1.7",
     "jsdom": "^31.3.0",
-    "lint-staged": "^17.7.0",
+    "lint-staged": "^17.7.1",
     "prettier": "^3.10.3",
     "rollup-plugin-visualizer": "^7.3.0",
     "sharp": "^0.35.6",
     "typescript": "~6.0.3",
     "typescript-7": "npm:typescript@~7.1.2",
-    "vite": "^8.4.4",
+    "vite": "^8.4.6",
     "vite-plugin-pwa": "^2.0.0",
     "vitest": "^5.1.2"
   },
   "dependencies": {
-    "@astryxdesign/core": "^0.7.30",
+    "@astryxdesign/core": "^0.7.36",
     "@astryxdesign/theme-butter": "^0.7.36",
     "@fontsource-variable/outfit": "^5.3.1",
-    "@sentry/react": "^11.28.0",
+    "@sentry/react": "^11.29.0",
     "@stylexjs/stylex": "^0.19.2",
-    "lucide-react": "^1.94.0",
-    "posthog-js": "^1.467.2",
+    "lucide-react": "^1.96.0",
+    "posthog-js": "^1.467.13",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-router-dom": "^7.18.8",
@@ -85,10 +85,10 @@
       "@babel/plugin-transform-runtime": "^8.1.6"
     },
     "eslint": {
-      "minimatch": "^11.0.19"
+      "minimatch": "^11.0.27"
     },
     "@typescript-eslint/typescript-estree": {
-      "minimatch": "^11.0.19"
+      "minimatch": "^11.0.27"
     },
     "workbox-build": {
       "glob": "^14.0.9"
