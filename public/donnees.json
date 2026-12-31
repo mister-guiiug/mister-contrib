@@ -1,9 +1,9 @@
 {
   "methode": 2,
-  "genere": "2026-12-30T14:30:32.614Z",
+  "genere": "2026-12-31T14:42:52.892Z",
   "annee": 2026,
-  "contributions": 18012,
-  "depots": 151,
+  "contributions": 18372,
+  "depots": 154,
   "jours": [
     {
       "date": "2026-01-01",
@@ -1459,17 +1459,17 @@
     },
     {
       "date": "2026-12-30",
-      "count": 49
+      "count": 264
     },
     {
       "date": "2026-12-31",
-      "count": 0
+      "count": 145
     }
   ],
   "glissant": {
-    "du": "2025-12-31",
-    "au": "2026-12-30",
-    "depots": 151
+    "du": "2026-01-01",
+    "au": "2026-12-31",
+    "depots": 154
   },
   "historique": [
     {
