@@ -64,7 +64,7 @@
     "vitest": "^5.1.2"
   },
   "dependencies": {
-    "@astryxdesign/core": "^0.7.36",
+    "@astryxdesign/core": "^0.7.37",
     "@astryxdesign/theme-butter": "^0.7.36",
     "@fontsource-variable/outfit": "^6.0.0",
     "@sentry/react": "^11.30.0",
