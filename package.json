@@ -65,7 +65,7 @@
   },
   "dependencies": {
     "@astryxdesign/core": "^0.7.36",
-    "@astryxdesign/theme-butter": "^0.7.36",
+    "@astryxdesign/theme-butter": "^0.7.37",
     "@fontsource-variable/outfit": "^6.0.0",
     "@sentry/react": "^11.30.0",
     "@stylexjs/stylex": "^0.19.2",
